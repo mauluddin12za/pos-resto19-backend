@@ -31,7 +31,8 @@ export const uploadImageToCloudinary = async (imageFile, folderDestination) => {
 
       return image.secure_url;
    } catch (error) {
-      throw new Error("Error uploading image to Cloudinary");
+      console.error("Cloudinary Error:", error);
+      throw error;
    }
 };
 
@@ -43,6 +44,7 @@ export const deleteImageFromCloudinary = async (imageUrl) => {
       const result = await cloudinary.uploader.destroy(publicId);
       return result;
    } catch (error) {
-      throw new Error("Error deleting image from Cloudinary");
+      console.error("Cloudinary Error:", error);
+      throw error;
    }
 };
