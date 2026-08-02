@@ -42,7 +42,11 @@ export const getOrderDetailById = async (id) => {
    const data = await OrderDetail.findByPk(id, {
       include: [Order, Menu],
    });
-   if (!data) throw { status: 404, message: "Order detail not found" };
+    if (!data) {
+       const error = new Error("Order detail not found");
+       error.status = 404;
+       throw error;
+    }
    return data;
 };
 
@@ -60,11 +64,15 @@ export const createOrderDetail = async (
       });
 
       if (!menu) {
-         throw { status: 404, message: messages.x_not_found.replace("%{name}", "Menu") };
+         const error = new Error(messages.x_not_found.replace("%{name}", "Menu"));
+         error.status = 404;
+         throw error;
       }
 
       if (menu.stock < quantity) {
-         throw { status: 400, message: messages.insufficient_stock };
+         const error = new Error(messages.insufficient_stock);
+         error.status = 400;
+         throw error;
       }
 
       const detail = await OrderDetail.create(
@@ -101,7 +109,9 @@ export const updateOrderDetail = async (id, data) => {
       });
 
       if (!detail) {
-         throw { status: 404, message: messages.x_not_found.replace("%{name}", "Order Detail") };
+         const error = new Error(messages.x_not_found.replace("%{name}", "Order Detail"));
+         error.status = 404;
+         throw error;
       }
 
       const menu = await Menu.findByPk(detail.menuId, {
@@ -117,7 +127,9 @@ export const updateOrderDetail = async (id, data) => {
       // adjust stock
       if (menu) {
          if (diff > 0 && menu.stock < diff) {
-            throw { status: 400, message: messages.insufficient_stock };
+            const error = new Error(messages.insufficient_stock);
+            error.status = 400;
+            throw error;
          }
 
          menu.stock -= diff;
@@ -151,7 +163,9 @@ export const deleteOrderDetail = async (id) => {
       });
 
       if (!detail) {
-         throw { status: 404, message: messages.x_not_found.replace("%{name}", "Order Detail") };
+         const error = new Error(messages.x_not_found.replace("%{name}", "Order Detail"));
+         error.status = 404;
+         throw error;
       }
 
       const menu = await Menu.findByPk(detail.menuId, {
@@ -185,10 +199,9 @@ export const deleteOrderDetailsByOrderId = async (orderId) => {
       });
 
       if (!details.length) {
-         throw {
-            status: 404,
-            message: messages.x_not_found.replace("%{name}", "Order Details"),
-         };
+         const error = new Error(messages.x_not_found.replace("%{name}", "Order Details"));
+         error.status = 404;
+         throw error;
       }
 
       // batch update menus instead of N queries (optimization)

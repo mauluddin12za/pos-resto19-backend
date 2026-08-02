@@ -10,21 +10,21 @@ import db from "./config/database.js";
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
-   try {
-      // DB connection test (better than silent sync)
-      await db.authenticate();
-      console.log("✅ Database connected");
+  try {
+    // DB connection test (better than silent sync)
+    await db.authenticate();
+    console.log("✅ Database connected");
 
-      // Apply associations
-      applyAssociations();
+    // Apply associations
+    applyAssociations();
 
-      app.listen(PORT, "0.0.0.0", () => {
-         console.log(`🚀 Server running at http://localhost:${PORT}`);
-      });
-   } catch (error) {
-      console.error("❌ Failed to start server:", error);
-      process.exit(1);
-   }
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`🚀 Server running at http://localhost:${PORT}`);
+    });
+  } catch (error) {
+    console.error("❌ Failed to start server:", error);
+    process.exit(1);
+  }
 };
 
 startServer();

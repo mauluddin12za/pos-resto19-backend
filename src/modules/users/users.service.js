@@ -12,179 +12,191 @@ const safeAttributes = ["userId", "name", "username", "role", "createdAt"];
 
 // GET ALL USERS (WITH SEARCH + PAGINATION)
 export const getAllUsers = async (query = {}) => {
-   const queryOptions = buildQueryOptions(query, {
-      allowedFields: ["name", "username", "role", "createdAt"],
-      allowedSort: ["name", "username", "role", "createdAt"],
-   });
+  const queryOptions = buildQueryOptions(query, {
+    allowedFields: ["name", "username", "role", "createdAt"],
+    allowedSort: ["name", "username", "role", "createdAt"],
+  });
 
-   const keyword = query.searchQuery?.trim().slice(0, 50);
-   delete query.searchQuery;
+  const keyword = query.searchQuery?.trim().slice(0, 50);
+  delete query.searchQuery;
 
-   let searchCondition = null;
+  let searchCondition = null;
 
-   if (keyword) {
-      searchCondition = {
-         [Op.or]: [
-            { name: { [Op.like]: `%${keyword}%` } },
-            { username: { [Op.like]: `%${keyword}%` } },
-         ],
-      };
-   }
-
-   const where = {
-      [Op.and]: [
-         queryOptions.where,
-         ...(searchCondition ? [searchCondition] : []),
+  if (keyword) {
+    searchCondition = {
+      [Op.or]: [
+        { name: { [Op.like]: `%${keyword}%` } },
+        { username: { [Op.like]: `%${keyword}%` } },
       ],
-   };
+    };
+  }
 
-   const { count, rows } = await Users.findAndCountAll({
-      ...queryOptions,
-      where,
-      attributes: safeAttributes,
-      order: [["createdAt", "DESC"]],
-   });
+  const where = {
+    [Op.and]: [
+      queryOptions.where,
+      ...(searchCondition ? [searchCondition] : []),
+    ],
+  };
 
-   const totalItems = count || 0;
-   const totalPages = Math.ceil(totalItems / queryOptions.limit);
+  const { count, rows } = await Users.findAndCountAll({
+    ...queryOptions,
+    where,
+    attributes: safeAttributes,
+    order: [["createdAt", "DESC"]],
+  });
 
-   return {
-      data: rows,
-      pagination: {
-         ...queryOptions.pagination,
-         totalItems,
-         totalPages,
-         hasNextPage:
-            queryOptions.pagination.currentPage < totalPages,
-      },
-   };
+  const totalItems = count || 0;
+  const totalPages = Math.ceil(totalItems / queryOptions.limit);
+
+  return {
+    data: rows,
+    pagination: {
+      ...queryOptions.pagination,
+      totalItems,
+      totalPages,
+      hasNextPage: queryOptions.pagination.currentPage < totalPages,
+    },
+  };
 };
 
 // GET BY ID
 export const getUserById = async (userId) => {
-   const user = await Users.findByPk(userId, {
-      attributes: safeAttributes,
-   });
+  const user = await Users.findByPk(userId, {
+    attributes: safeAttributes,
+  });
 
-   if (!user) {
-      throw { status: 404, message: "User not found" };
-   }
+  if (!user) {
+    const error = new Error("User not found");
+    error.status = 404;
+    throw error;
+  }
 
-   return user;
+  return user;
 };
 
 // CREATE USER
 export const createUser = async (payload) => {
-   const { name, username, password, role } = payload;
+  const { name, username, password, role } = payload;
 
-   const existingUser = await Users.findOne({
-      where: { username },
-   });
+  const existingUser = await Users.findOne({
+    where: { username },
+  });
 
-   if (existingUser) {
-      throw { status: 409, message: messages.username_exists };
-   }
+  if (existingUser) {
+    const error = new Error(messages.username_exists);
+    error.status = 409;
+    throw error;
+  }
 
-   const hashedPassword = await bcrypt.hash(password, 10);
+  const hashedPassword = await bcrypt.hash(password, 10);
 
-   const user = await Users.create({
-      name: name.trim(),
-      username: username.trim(),
-      password: hashedPassword,
-      role,
-   });
+  const user = await Users.create({
+    name: name.trim(),
+    username: username.trim(),
+    password: hashedPassword,
+    role,
+  });
 
-   return {
-      userId: user.userId,
-      name: user.name,
-      username: user.username,
-      role: user.role,
-   };
+  return {
+    userId: user.userId,
+    name: user.name,
+    username: user.username,
+    role: user.role,
+  };
 };
 
 // UPDATE USER (TRANSACTION SAFE)
 export const updateUser = async (userId, payload) => {
-   const t = await Users.sequelize.transaction();
+  const t = await Users.sequelize.transaction();
 
-   try {
-      const user = await Users.findByPk(userId, {
-         transaction: t,
-         lock: t.LOCK.UPDATE,
+  try {
+    const user = await Users.findByPk(userId, {
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+
+    if (!user) {
+      const error = new Error(messages.x_not_found.replace("%{name}", "User"));
+      error.status = 404;
+      throw error;
+    }
+
+    if (payload.username && payload.username !== user.username) {
+      const duplicate = await Users.findOne({
+        where: { username: payload.username },
+        transaction: t,
       });
 
-      if (!user) {
-         throw { status: 404, message: messages.x_not_found.replace("%{name}", "User") };
+      if (duplicate) {
+        const error = new Error(messages.username_exists);
+        error.status = 409;
+        throw error;
       }
+    }
 
-      if (payload.username && payload.username !== user.username) {
-         const duplicate = await Users.findOne({
-            where: { username: payload.username },
-            transaction: t,
-         });
+    if (payload.password) {
+      user.password = await bcrypt.hash(payload.password, 10);
+    }
 
-         if (duplicate) {
-            throw { status: 409, message: messages.username_exists };
-         }
-      }
+    user.name = payload.name ?? user.name;
+    user.username = payload.username ?? user.username;
+    user.role = payload.role ?? user.role;
 
-      if (payload.password) {
-         user.password = await bcrypt.hash(payload.password, 10);
-      }
+    await user.save({ transaction: t });
 
-      user.name = payload.name ?? user.name;
-      user.username = payload.username ?? user.username;
-      user.role = payload.role ?? user.role;
+    await t.commit();
 
-      await user.save({ transaction: t });
-
-      await t.commit();
-
-      return {
-         userId: user.userId,
-         name: user.name,
-         username: user.username,
-         role: user.role,
-      };
-   } catch (err) {
-      await t.rollback();
-      throw err;
-   }
+    return {
+      userId: user.userId,
+      name: user.name,
+      username: user.username,
+      role: user.role,
+    };
+  } catch (err) {
+    await t.rollback();
+    throw err;
+  }
 };
 
 // DELETE USER (SAFE CHECK)
 export const deleteUser = async (userId) => {
-   const t = await Users.sequelize.transaction();
+  const t = await Users.sequelize.transaction();
 
-   try {
-      const user = await Users.findByPk(userId, {
-         transaction: t,
-         lock: t.LOCK.UPDATE,
-      });
+  try {
+    const user = await Users.findByPk(userId, {
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
 
-      if (!user) {
-         throw { status: 404, message: messages.x_not_found.replace("%{name}", "User") };
-      }
+    if (!user) {
+      const error = new Error(messages.x_not_found.replace("%{name}", "User"));
+      error.status = 404;
+      throw error;
+    }
 
-      // prevent deleting users with orders
-      const hasOrders = await Order.findOne({
-         where: { userId },
-         transaction: t,
-      });
+    // prevent deleting users with orders
+    const hasOrders = await Order.findOne({
+      where: { userId },
+      transaction: t,
+    });
 
-      if (hasOrders) {
-         throw {
-            status: 400,
-            message: process.env.APP_LANG = en ? "Cannot delete user with existing orders." : "Tidak dapat menghapus pengguna dengan pesanan yang sudah ada.",
-         };
-      }
+    if (hasOrders) {
+      const error = new Error(
+        process.env.APP_LANG === "en"
+          ? "Cannot delete user with existing orders."
+          : "Tidak dapat menghapus pengguna dengan pesanan yang sudah ada.",
+      );
+      error.status = 400;
+      throw error;
+    }
 
-      await user.destroy({ transaction: t });
+    await user.destroy({ transaction: t });
 
-      await t.commit();
+    await t.commit();
 
-      return true;
-   } catch (err) {
-      await t.rollback();
-      throw err;
-   }
+    return true;
+  } catch (err) {
+    await t.rollback();
+    throw err;
+  }
 };
