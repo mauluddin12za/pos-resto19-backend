@@ -51,6 +51,7 @@ export const getExpenses = async (query = {}) => {
       "paymentMethod",
       "description",
       "createdAt",
+      "expenseDate",
     ],
     allowedSort: [
       "expenseName",
@@ -58,6 +59,7 @@ export const getExpenses = async (query = {}) => {
       "amount",
       "paymentMethod",
       "createdAt",
+      "expenseDate",
     ],
   });
 
@@ -72,7 +74,6 @@ export const getExpenses = async (query = {}) => {
   // --- DATE FILTER ---
   const now = DateTime.now().setZone("Asia/Jakarta");
 
-  // --- DATE RANGE FILTER ---
   if (query.dateRange) {
     let start;
     let end;
@@ -100,7 +101,7 @@ export const getExpenses = async (query = {}) => {
     }
 
     if (start && end) {
-      where.createdAt = {
+      where.expenseDate = {
         [Op.between]: [start.toUTC().toJSDate(), end.toUTC().toJSDate()],
       };
     }
@@ -108,10 +109,10 @@ export const getExpenses = async (query = {}) => {
 
   // --- CUSTOM DATE FILTER ---
   if (query.fromDate || query.toDate) {
-    where.createdAt = where.createdAt || {};
+    where.expenseDate = where.expenseDate || {};
 
     if (query.fromDate) {
-      where.createdAt[Op.gte] = DateTime.fromISO(query.fromDate)
+      where.expenseDate[Op.gte] = DateTime.fromISO(query.fromDate)
         .setZone("Asia/Jakarta")
         .startOf("day")
         .toUTC()
@@ -119,7 +120,7 @@ export const getExpenses = async (query = {}) => {
     }
 
     if (query.toDate) {
-      where.createdAt[Op.lt] = DateTime.fromISO(query.toDate)
+      where.expenseDate[Op.lt] = DateTime.fromISO(query.toDate)
         .setZone("Asia/Jakarta")
         .plus({ days: 1 })
         .startOf("day")
