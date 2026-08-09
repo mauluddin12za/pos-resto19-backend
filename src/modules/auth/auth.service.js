@@ -8,7 +8,7 @@ const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;
 
 // --- TOKENS ---
 const generateAccessToken = (payload) =>
-  jwt.sign(payload, JWT_ACCESS_SECRET, { expiresIn: "15m" });
+  jwt.sign(payload, JWT_ACCESS_SECRET, { expiresIn: "7d" });
 
 const generateRefreshToken = (payload) =>
   jwt.sign(payload, JWT_REFRESH_SECRET, { expiresIn: "30d" });

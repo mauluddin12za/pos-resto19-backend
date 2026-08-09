@@ -11,7 +11,6 @@ const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
   try {
-    // DB connection test (better than silent sync)
     await db.authenticate();
     console.log("✅ Database connected");
 
@@ -27,4 +26,4 @@ const startServer = async () => {
   }
 };
 
-startServer();
+await startServer();
