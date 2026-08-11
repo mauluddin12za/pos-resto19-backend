@@ -32,6 +32,7 @@ export const getOrders = async (query = {}) => {
   const queryOptions = buildQueryOptions(query, {
     allowedFields: ["total", "paymentMethod", "paymentStatus", "createdAt"],
     allowedSort: ["createdAt", "total", "paymentMethod", "paymentStatus"],
+    maxPageSize: 10,
   });
 
   const where = {
@@ -85,7 +86,6 @@ export const getOrders = async (query = {}) => {
   }
 
   if (query.fromDate || query.toDate) {
-    console.log(query.fromDate, query.toDate);
     where.createdAt = where.createdAt || {};
 
     if (query.fromDate) {
@@ -108,7 +108,7 @@ export const getOrders = async (query = {}) => {
   const { count, rows } = await Order.findAndCountAll({
     ...queryOptions,
     where,
-    distinct: true, // IMPORTANT
+    distinct: true,
     include: [
       {
         model: User,
