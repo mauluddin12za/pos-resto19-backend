@@ -1,7 +1,7 @@
 import Menu from "./menus.model.js";
 import Category from "../categories/categories.model.js";
 import OrderDetail from "../order-details/orderDetails.model.js";
-import { Op, col, fn } from "sequelize";
+import { Op, fn, col, literal } from "sequelize";
 import { buildQueryOptions } from "../../utils/queryBuilder.js";
 import messages from "../../utils/messages.js";
 import { validateImageUpload } from "../../utils/validation.js";
@@ -23,7 +23,6 @@ export const getMenus = async (query = {}) => {
   if (keyword) {
     searchCondition = {
       [Op.or]: [
-        // FULL-TEXT (fallback to LIKE)
         { menuName: { [Op.like]: `%${keyword}%` } },
         { "$category.categoryName$": { [Op.like]: `%${keyword}%` } },
       ],
@@ -35,7 +34,13 @@ export const getMenus = async (query = {}) => {
 
   const queryOptions = buildQueryOptions(query, {
     allowedFields: ["menuName", "price", "stock", "categoryId"],
-    allowedSort: ["menuName", "price", "stock", "menuId"],
+    allowedSort: [
+      "menuName",
+      "price",
+      "stock",
+      "menuId",
+      "orderCount",
+    ],
   });
 
   const where = {
@@ -45,9 +50,19 @@ export const getMenus = async (query = {}) => {
     ],
   };
 
+  // --- SORT ---
+  let order = queryOptions.order;
+
+  if (query.sort === "orderCount") {
+    order = [[literal("orderCount"), "ASC"]];
+  } else if (query.sort === "-orderCount") {
+    order = [[literal("orderCount"), "DESC"]];
+  }
+
   const rows = await Menu.findAll({
     ...queryOptions,
     where,
+    order,
 
     include: [
       {
@@ -90,17 +105,16 @@ export const getMenus = async (query = {}) => {
 
   const totalPages = Math.ceil(totalItems / queryOptions.limit);
 
-  const result = {
+  return {
     data: rows,
     pagination: {
       ...queryOptions.pagination,
       totalItems,
       totalPages,
-      hasNextPage: queryOptions.pagination.currentPage < totalPages,
+      hasNextPage:
+        queryOptions.pagination.currentPage < totalPages,
     },
   };
-
-  return result;
 };
 
 // GET BY ID
