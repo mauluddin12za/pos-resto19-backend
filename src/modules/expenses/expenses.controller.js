@@ -4,7 +4,7 @@ import messages from "../../utils/messages.js";
 // Get all
 export const getExpenses = async (req, res, next) => {
   try {
-    const result = await expenseService.getExpenses(req.query);
+    const result = await expenseService.getExpenses(req.storeId, req.query);
 
     res.json({
       code: messages.HTTP_STATUS.OK.code,
@@ -19,7 +19,7 @@ export const getExpenses = async (req, res, next) => {
 // Get by ID
 export const getExpenseById = async (req, res, next) => {
   try {
-    const data = await expenseService.getExpenseById(req.params.expenseId);
+    const data = await expenseService.getExpenseById(req.storeId, req.params.expenseId);
 
     res.json({
       code: messages.HTTP_STATUS.OK.code,
@@ -34,7 +34,7 @@ export const getExpenseById = async (req, res, next) => {
 // Create
 export const createExpense = async (req, res, next) => {
   try {
-    const data = await expenseService.createExpense(req.body);
+    const data = await expenseService.createExpense(req.storeId, req.body);
 
     res.status(201).json({
       code: messages.HTTP_STATUS.CREATED.code,
@@ -50,6 +50,7 @@ export const createExpense = async (req, res, next) => {
 export const updateExpense = async (req, res, next) => {
   try {
     const data = await expenseService.updateExpense(
+      req.storeId,
       req.params.expenseId,
       req.body,
     );
@@ -67,7 +68,7 @@ export const updateExpense = async (req, res, next) => {
 // Delete
 export const deleteExpense = async (req, res, next) => {
   try {
-    const data = await expenseService.deleteExpense(req.params.expenseId);
+    const data = await expenseService.deleteExpense(req.storeId, req.params.expenseId);
 
     res.json({
       code: messages.HTTP_STATUS.OK.code,

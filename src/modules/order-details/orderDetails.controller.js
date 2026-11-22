@@ -7,7 +7,7 @@ import * as OrderDetailService from "./orderDetails.service.js";
  */
 export const getOrderDetails = async (req, res, next) => {
    try {
-      const data = await OrderDetailService.getOrderDetails(req.query);
+      const data = await OrderDetailService.getOrderDetails(req.storeId, req.query);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,
@@ -24,7 +24,7 @@ export const getOrderDetails = async (req, res, next) => {
  */
 export const getOrderDetailById = async (req, res, next) => {
    try {
-      const data = await OrderDetailService.getOrderDetailById(req.params.orderDetailId);
+      const data = await OrderDetailService.getOrderDetailById(req.storeId, req.params.orderDetailId);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,
@@ -42,6 +42,7 @@ export const getOrderDetailById = async (req, res, next) => {
 export const createOrderDetail = async (req, res, next) => {
    try {
       const data = await OrderDetailService.createOrderDetail(
+         req.storeId,
          req.body
       );
 
@@ -64,6 +65,7 @@ export const createOrderDetail = async (req, res, next) => {
 export const updateOrderDetail = async (req, res, next) => {
    try {
       const data = await OrderDetailService.updateOrderDetail(
+         req.storeId,
          req.params.orderDetailId,
          req.body,
       );
@@ -86,7 +88,7 @@ export const updateOrderDetail = async (req, res, next) => {
  */
 export const deleteOrderDetail = async (req, res, next) => {
    try {
-      const data = await OrderDetailService.deleteOrderDetail(req.params.orderDetailId);
+      const data = await OrderDetailService.deleteOrderDetail(req.storeId, req.params.orderDetailId);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,
@@ -106,7 +108,7 @@ export const deleteOrderDetail = async (req, res, next) => {
  */
 export const deleteOrderDetailsByOrderId = async (req, res, next) => {
    try {
-      await OrderDetailService.deleteOrderDetailsByOrderId(req.params.orderId);
+      await OrderDetailService.deleteOrderDetailsByOrderId(req.storeId, req.params.orderId);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,

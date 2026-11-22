@@ -4,6 +4,8 @@ import bcrypt from "bcrypt";
 import { Op } from "sequelize";
 import { buildQueryOptions } from "../../utils/queryBuilder.js";
 import messages from "../../utils/messages.js";
+import { DEFAULT_STORE_ID, StoreMembership } from "../stores/stores.model.js";
+import { setUserStores } from "../stores/stores.service.js";
 import dotenv from "dotenv";
 dotenv.config();
 
@@ -47,9 +49,15 @@ export const getAllUsers = async (query = {}) => {
 
   const totalItems = count || 0;
   const totalPages = Math.ceil(totalItems / queryOptions.limit);
+  const memberships = await StoreMembership.findAll({
+    where: { userId: rows.map(({ userId }) => userId) },
+    order: [["storeId", "ASC"]],
+  });
+  const byUser = new Map(rows.map(({ userId }) => [userId, []]));
+  for (const { storeId, userId } of memberships) byUser.get(userId).push(storeId);
 
   return {
-    data: rows,
+    data: rows.map((user) => ({ ...user.get({ plain: true }), storeIds: byUser.get(user.userId) })),
     pagination: {
       ...queryOptions.pagination,
       totalItems,
@@ -60,7 +68,7 @@ export const getAllUsers = async (query = {}) => {
 };
 
 // GET BY ID
-export const getUserById = async (userId) => {
+export const getUserById = async (userId, requester) => {
   const user = await Users.findByPk(userId, {
     attributes: safeAttributes,
   });
@@ -71,12 +79,19 @@ export const getUserById = async (userId) => {
     throw error;
   }
 
+  if (requester.role === "superadmin" || requester.userId === user.userId) {
+    const memberships = await StoreMembership.findAll({
+      where: { userId },
+      order: [["storeId", "ASC"]],
+    });
+    return { ...user.get({ plain: true }), storeIds: memberships.map(({ storeId }) => storeId) };
+  }
   return user;
 };
 
 // CREATE USER
 export const createUser = async (payload) => {
-  const { name, username, password, role } = payload;
+  const { name, username, password, role, storeIds = [DEFAULT_STORE_ID] } = payload;
 
   const existingUser = await Users.findOne({
     where: { username },
@@ -90,11 +105,15 @@ export const createUser = async (payload) => {
 
   const hashedPassword = await bcrypt.hash(password, 10);
 
-  const user = await Users.create({
-    name: name.trim(),
-    username: username.trim(),
-    password: hashedPassword,
-    role,
+  const user = await Users.sequelize.transaction(async (transaction) => {
+    const created = await Users.create({
+      name: name.trim(),
+      username: username.trim(),
+      password: hashedPassword,
+      role,
+    }, { transaction });
+    await setUserStores(created.userId, storeIds, transaction);
+    return created;
   });
 
   return {
@@ -102,6 +121,7 @@ export const createUser = async (payload) => {
     name: user.name,
     username: user.username,
     role: user.role,
+    storeIds,
   };
 };
 
@@ -143,6 +163,14 @@ export const updateUser = async (userId, payload) => {
     user.role = payload.role ?? user.role;
 
     await user.save({ transaction: t });
+    if (payload.storeIds !== undefined) {
+      await setUserStores(user.userId, payload.storeIds, t);
+    }
+    const memberships = await StoreMembership.findAll({
+      where: { userId },
+      order: [["storeId", "ASC"]],
+      transaction: t,
+    });
 
     await t.commit();
 
@@ -151,6 +179,7 @@ export const updateUser = async (userId, payload) => {
       name: user.name,
       username: user.username,
       role: user.role,
+      storeIds: memberships.map(({ storeId }) => storeId),
     };
   } catch (err) {
     await t.rollback();

@@ -5,7 +5,7 @@ import messages from "../../utils/messages.js";
 import { DateTime } from "luxon";
 
 // GET EXPENSES
-export const getExpenses = async (query = {}) => {
+export const getExpenses = async (storeId, query = {}) => {
   // --- SEARCH ---
   const keyword = query.searchQuery?.trim().slice(0, 50);
   delete query.searchQuery;
@@ -65,6 +65,7 @@ export const getExpenses = async (query = {}) => {
 
   // --- WHERE ---
   const where = {
+    storeId,
     [Op.and]: [
       queryOptions.where,
       ...(searchCondition ? [searchCondition] : []),
@@ -155,8 +156,8 @@ export const getExpenses = async (query = {}) => {
 };
 
 // GET BY ID
-export const getExpenseById = async (id) => {
-  const expense = await Expense.findByPk(id);
+export const getExpenseById = async (storeId, id) => {
+  const expense = await Expense.findOne({ where: { storeId, expenseId: id } });
 
   if (!expense) {
     const error = new Error(messages.x_not_found.replace("%{name}", "Expense"));
@@ -168,11 +169,11 @@ export const getExpenseById = async (id) => {
 };
 
 // CREATE
-export const createExpense = async (data) => {
+export const createExpense = async (storeId, data) => {
   const t = await Expense.sequelize.transaction();
 
   try {
-    const expense = await Expense.create(data, {
+    const expense = await Expense.create({ ...data, storeId }, {
       transaction: t,
     });
 
@@ -186,11 +187,12 @@ export const createExpense = async (data) => {
 };
 
 // UPDATE
-export const updateExpense = async (expenseId, data) => {
+export const updateExpense = async (storeId, expenseId, data) => {
   const t = await Expense.sequelize.transaction();
 
   try {
-    const expense = await Expense.findByPk(expenseId, {
+    const expense = await Expense.findOne({
+      where: { storeId, expenseId },
       transaction: t,
       lock: t.LOCK.UPDATE,
     });
@@ -217,11 +219,12 @@ export const updateExpense = async (expenseId, data) => {
 };
 
 // DELETE
-export const deleteExpense = async (expenseId) => {
+export const deleteExpense = async (storeId, expenseId) => {
   const t = await Expense.sequelize.transaction();
 
   try {
-    const expense = await Expense.findByPk(expenseId, {
+    const expense = await Expense.findOne({
+      where: { storeId, expenseId },
       transaction: t,
       lock: t.LOCK.UPDATE,
     });

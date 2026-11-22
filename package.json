@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
+    "migrate:multi-store": "node scripts/migrate-multi-store.js",
+    "test:multi-store": "node test/verify-multi-store.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

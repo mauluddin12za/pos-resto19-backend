@@ -1,156 +1,41 @@
-import PaymentLog from "../models/paymentLogsModel.js";
-import Order from "../models/ordersModel.js";
-import messages from "../utils/messages.js";
-import { validateRequiredField } from "../utils/validation.js";
+import PaymentLog from "./paymentLogs.model.js";
+import Order from "../orders/orders.model.js";
+import { findStoreOrder } from "../orders/orderInventory.js";
 
-/**
- * GET ALL PAYMENT LOGS
- */
-export const getPaymentLogs = async (req, res, next) => {
-   try {
-      const logs = await PaymentLog.findAll({
-         include: [{ model: Order }],
-         order: [["paymentLogId", "DESC"]],
-      });
+async function findLog(storeId, paymentLogId) {
+   const log = await PaymentLog.findOne({ where: { storeId, paymentLogId } });
+   if (!log) throw Object.assign(new Error("Payment log not found"), { status: 404 });
+   return log;
+}
 
-      res.json({
-         code: messages.HTTP_STATUS.OK.code,
-         message: messages.HTTP_STATUS.OK.message,
-         data: logs,
-      });
-   } catch (err) {
-      next(err);
-   }
+export const getPaymentLogs = async (req, res) => {
+   const data = await PaymentLog.findAll({
+      where: { storeId: req.storeId },
+      include: [{ model: Order, where: { storeId: req.storeId } }],
+      order: [["paymentLogId", "DESC"]],
+   });
+   res.json({ data });
 };
 
-/**
- * GET BY ID
- */
-export const getPaymentLogById = async (req, res, next) => {
-   try {
-      const { paymentLogId } = req.params;
-
-      const log = await PaymentLog.findByPk(paymentLogId, {
-         include: [{ model: Order }],
-      });
-
-      if (!log) {
-         return res.status(messages.HTTP_STATUS.NOT_FOUND.code).json({
-            code: messages.HTTP_STATUS.NOT_FOUND.code,
-            message: messages.HTTP_STATUS.NOT_FOUND.message,
-         });
-      }
-
-      res.json({
-         code: messages.HTTP_STATUS.OK.code,
-         message: messages.HTTP_STATUS.OK.message,
-         data: log,
-      });
-   } catch (err) {
-      next(err);
-   }
+export const getPaymentLogById = async (req, res) => {
+   res.json({ data: await findLog(req.storeId, req.params.paymentLogId) });
 };
 
-/**
- * CREATE
- */
-export const createPaymentLog = async (req, res, next) => {
-   try {
-      const { orderId, amountPaid, changeReturned } = req.body;
-
-      const error =
-         validateRequiredField(orderId, "Order ID") ||
-         validateRequiredField(amountPaid, "Amount Paid") ||
-         validateRequiredField(changeReturned, "Change Returned");
-
-      if (error) {
-         return res.status(messages.HTTP_STATUS.BAD_REQUEST.code).json({
-            code: messages.HTTP_STATUS.BAD_REQUEST.code,
-            message: error,
-         });
-      }
-
-      const log = await PaymentLog.create({
-         orderId,
-         amountPaid,
-         changeReturned,
-      });
-
-      res.status(messages.HTTP_STATUS.CREATED.code).json({
-         code: messages.HTTP_STATUS.CREATED.code,
-         message: messages.x_created_successfully.replace(
-            "%{name}",
-            "Payment log",
-         ),
-         data: log,
-      });
-   } catch (err) {
-      next(err);
-   }
+export const createPaymentLog = async (req, res) => {
+   const data = await PaymentLog.sequelize.transaction(async (transaction) => {
+      await findStoreOrder(req.storeId, req.body.orderId, { transaction, lock: transaction.LOCK.UPDATE });
+      return PaymentLog.create({ ...req.body, storeId: req.storeId }, { transaction });
+   });
+   res.status(201).json({ data });
 };
 
-/**
- * UPDATE
- */
-export const updatePaymentLog = async (req, res, next) => {
-   try {
-      const { paymentLogId } = req.params;
-      const { amountPaid, changeReturned } = req.body;
-
-      const log = await PaymentLog.findByPk(paymentLogId);
-
-      if (!log) {
-         return res.status(messages.HTTP_STATUS.NOT_FOUND.code).json({
-            code: messages.HTTP_STATUS.NOT_FOUND.code,
-            message: messages.HTTP_STATUS.NOT_FOUND.message,
-         });
-      }
-
-      log.amountPaid = amountPaid ?? log.amountPaid;
-      log.changeReturned = changeReturned ?? log.changeReturned;
-
-      await log.save();
-
-      res.json({
-         code: messages.HTTP_STATUS.OK.code,
-         message: messages.x_updated_successfully.replace(
-            "%{name}",
-            "Payment log",
-         ),
-         data: log,
-      });
-   } catch (err) {
-      next(err);
-   }
+export const updatePaymentLog = async (req, res) => {
+   const log = await findLog(req.storeId, req.params.paymentLogId);
+   res.json({ data: await log.update(req.body) });
 };
 
-/**
- * DELETE
- */
-export const deletePaymentLog = async (req, res, next) => {
-   try {
-      const { paymentLogId } = req.params;
-
-      const log = await PaymentLog.findByPk(paymentLogId);
-
-      if (!log) {
-         return res.status(messages.HTTP_STATUS.NOT_FOUND.code).json({
-            code: messages.HTTP_STATUS.NOT_FOUND.code,
-            message: messages.HTTP_STATUS.NOT_FOUND.message,
-         });
-      }
-
-      await log.destroy();
-
-      res.json({
-         code: messages.HTTP_STATUS.OK.code,
-         message: messages.x_deleted_successfully.replace(
-            "%{name}",
-            "Payment log",
-         ),
-         data: log,
-      });
-   } catch (err) {
-      next(err);
-   }
+export const deletePaymentLog = async (req, res) => {
+   const log = await findLog(req.storeId, req.params.paymentLogId);
+   await log.destroy();
+   res.status(204).end();
 };

@@ -4,7 +4,7 @@ import messages from "../../utils/messages.js";
 // GET ALL
 export const getOrders = async (req, res, next) => {
    try {
-      const result = await service.getOrders(req.query);
+      const result = await service.getOrders(req.storeId, req.query);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,
@@ -19,7 +19,7 @@ export const getOrders = async (req, res, next) => {
 // GET BY ID
 export const getOrderById = async (req, res, next) => {
    try {
-      const data = await service.getOrderById(req.params.orderId);
+      const data = await service.getOrderById(req.storeId, req.params.orderId);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,
@@ -34,7 +34,7 @@ export const getOrderById = async (req, res, next) => {
 // CREATE
 export const createOrder = async (req, res, next) => {
    try {
-      const data = await service.createOrder(req.body);
+      const data = await service.createOrder(req.storeId, req.body);
 
       res.status(201).json({
          code: messages.HTTP_STATUS.CREATED.code,
@@ -52,7 +52,7 @@ export const createOrder = async (req, res, next) => {
 // UPDATE
 export const updateOrder = async (req, res, next) => {
    try {
-      const data = await service.updateOrder(req.params.orderId, req.body);
+      const data = await service.updateOrder(req.storeId, req.params.orderId, req.body);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,
@@ -70,7 +70,7 @@ export const updateOrder = async (req, res, next) => {
 // UPDATE
 export const payment = async (req, res, next) => {
    try {
-      const data = await service.payment(req.params.orderId, req.body);
+      const data = await service.payment(req.storeId, req.params.orderId, req.body);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,
@@ -88,7 +88,7 @@ export const payment = async (req, res, next) => {
 // DELETE
 export const deleteOrder = async (req, res, next) => {
    try {
-      const data = await service.deleteOrder(req.params.orderId);
+      const data = await service.deleteOrder(req.storeId, req.params.orderId);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,

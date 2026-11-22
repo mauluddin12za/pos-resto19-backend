@@ -4,7 +4,7 @@ import messages from "../../utils/messages.js";
 // Get all
 export const getMenus = async (req, res, next) => {
    try {
-      const result = await menuService.getMenus(req.query);
+      const result = await menuService.getMenus(req.storeId, req.query);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,
@@ -19,7 +19,7 @@ export const getMenus = async (req, res, next) => {
 // Get by ID
 export const getMenuById = async (req, res, next) => {
    try {
-      const data = await menuService.getMenuById(req.params.menuId);
+      const data = await menuService.getMenuById(req.storeId, req.params.menuId);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,
@@ -34,7 +34,7 @@ export const getMenuById = async (req, res, next) => {
 // Create
 export const createMenu = async (req, res, next) => {
    try {
-      const data = await menuService.createMenu(req.body, req.files);
+      const data = await menuService.createMenu(req.storeId, req.body, req.files);
 
       res.status(201).json({
          code: messages.HTTP_STATUS.CREATED.code,
@@ -52,7 +52,7 @@ export const createMenu = async (req, res, next) => {
 // Update
 export const updateMenu = async (req, res, next) => {
    try {
-      const data = await menuService.updateMenu(req.params.menuId, req.body, req.files);
+      const data = await menuService.updateMenu(req.storeId, req.params.menuId, req.body, req.files);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,
@@ -70,7 +70,7 @@ export const updateMenu = async (req, res, next) => {
 // Delete
 export const deleteMenu = async (req, res, next) => {
    try {
-      const data = await menuService.deleteMenu(req.params.menuId);
+      const data = await menuService.deleteMenu(req.storeId, req.params.menuId);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,

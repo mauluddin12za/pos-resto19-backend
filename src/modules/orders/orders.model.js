@@ -1,9 +1,11 @@
 import { DataTypes } from "sequelize";
 import db from "../../config/database.js";
+import { storeIdAttribute } from "../stores/stores.model.js";
 
 const Orders = db.define(
    "orders",
    {
+      storeId: { ...storeIdAttribute },
       orderId: {
          type: DataTypes.INTEGER,
          primaryKey: true,

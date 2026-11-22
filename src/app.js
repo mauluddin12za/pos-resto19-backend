@@ -5,7 +5,9 @@ import cookieParser from "cookie-parser";
 import errorHandler from "./utils/errorHandler.js";
 import routes from "./routes/index.js";
 import { swaggerDocs } from "./docs/swagger.js";
+import applyAssociations from "./modules/shared/database/associations.js";
 
+applyAssociations();
 const app = express();
 swaggerDocs(app);
 

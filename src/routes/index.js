@@ -9,14 +9,18 @@ import menusRoutes from "../modules/menus/menus.routes.js";
 import ordersRoutes from "../modules/orders/orders.routes.js";
 import orderDetailssRoutes from "../modules/order-details/orderDetails.routes.js";
 import expensesRoutes from "../modules/expenses/expenses.routes.js";
+import storesRoutes from "../modules/stores/stores.routes.js";
+import paymentLogsRoutes from "../modules/payment-logs/paymentLogs.routes.js";
 
 router.use("/auth", authRoutes);
+router.use("/stores", storesRoutes);
 router.use("/users", usersRoutes);
 router.use("/categories", categoriesRoutes);
 router.use("/menus", menusRoutes);
 router.use("/expenses", expensesRoutes);
 router.use("/orders", ordersRoutes);
 router.use("/order-details", orderDetailssRoutes);
+router.use("/payment-logs/entries", paymentLogsRoutes);
 router.use("/payment-logs", ordersRoutes);
 
 export default router;

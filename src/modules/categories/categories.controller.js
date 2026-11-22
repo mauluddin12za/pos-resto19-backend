@@ -4,7 +4,7 @@ import messages from "../../utils/messages.js";
 // Get all
 export const getCategories = async (req, res, next) => {
    try {
-      const result = await categoryService.getCategories(req.query);
+      const result = await categoryService.getCategories(req.storeId, req.query);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,
@@ -19,7 +19,7 @@ export const getCategories = async (req, res, next) => {
 // Get by ID
 export const getCategoryById = async (req, res, next) => {
    try {
-      const data = await categoryService.getCategoryById(req.params.categoryId);
+      const data = await categoryService.getCategoryById(req.storeId, req.params.categoryId);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,
@@ -34,7 +34,7 @@ export const getCategoryById = async (req, res, next) => {
 // Create
 export const createCategory = async (req, res, next) => {
    try {
-      const data = await categoryService.createCategory(req.body);
+      const data = await categoryService.createCategory(req.storeId, req.body);
 
       res.status(201).json({
          code: messages.HTTP_STATUS.CREATED.code,
@@ -53,6 +53,7 @@ export const createCategory = async (req, res, next) => {
 export const updateCategory = async (req, res, next) => {
    try {
       const data = await categoryService.updateCategory(
+         req.storeId,
          req.params.categoryId,
          req.body,
       );
@@ -73,7 +74,7 @@ export const updateCategory = async (req, res, next) => {
 // Delete
 export const deleteCategory = async (req, res, next) => {
    try {
-      const data = await categoryService.deleteCategory(req.params.categoryId);
+      const data = await categoryService.deleteCategory(req.storeId, req.params.categoryId);
 
       res.json({
          code: messages.HTTP_STATUS.OK.code,

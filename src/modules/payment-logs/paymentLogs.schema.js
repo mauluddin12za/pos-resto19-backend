@@ -1,9 +1,12 @@
 import Joi from "joi";
 
+const amounts = {
+    amountPaid: Joi.number().integer().min(0),
+    changeReturned: Joi.number().integer().min(0),
+};
 export const createPaymentLogSchema = Joi.object({
-    orderId: Joi.number().integer().required(),
-    amount: Joi.number().min(0).required(),
-    paymentMethod: Joi.string().valid("cash", "card", "qris", "transfer").required(),
-    status: Joi.string().valid("success", "failed", "pending").required(),
-    reference: Joi.string().allow("", null),
+    orderId: Joi.number().integer().positive().required(),
+    amountPaid: amounts.amountPaid.required(),
+    changeReturned: amounts.changeReturned.required(),
 });
+export const updatePaymentLogSchema = Joi.object(amounts).min(1);

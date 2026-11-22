@@ -10,6 +10,7 @@ const db = new Sequelize(
    process.env.DB_PASS,
    {
       host: process.env.DB_HOST,
+      port: process.env.DB_PORT ? Number(process.env.DB_PORT) : undefined,
       dialect: process.env.DB_DIALECT,
       timezone: process.env.DB_TIMEZONE,
       dialectModule: mysql2,

@@ -5,15 +5,12 @@ import { Op, fn, col, literal } from "sequelize";
 import { buildQueryOptions } from "../../utils/queryBuilder.js";
 import messages from "../../utils/messages.js";
 import { validateImageUpload } from "../../utils/validation.js";
-import {
-  deleteImageFromCloudinary,
-  uploadImageToCloudinary,
-} from "../../utils/cloudinaryHelper.js";
+import { uploadImageToCloudinary } from "../../utils/cloudinaryHelper.js";
 import dotenv from "dotenv";
 dotenv.config();
 
 // GET MENUS
-export const getMenus = async (query = {}) => {
+export const getMenus = async (storeId, query = {}) => {
   // --- SEARCH ---
   const keyword = query.searchQuery?.trim().slice(0, 50);
   delete query.searchQuery;
@@ -44,6 +41,7 @@ export const getMenus = async (query = {}) => {
   });
 
   const where = {
+    storeId,
     [Op.and]: [
       queryOptions.where,
       ...(searchCondition ? [searchCondition] : []),
@@ -67,11 +65,13 @@ export const getMenus = async (query = {}) => {
     include: [
       {
         model: Category,
+        where: { storeId },
         attributes: ["categoryId", "categoryName"],
         required: false,
       },
       {
         model: OrderDetail,
+        where: { storeId },
         attributes: [],
         required: false,
       },
@@ -98,7 +98,7 @@ export const getMenus = async (query = {}) => {
 
   const totalItems = await Menu.count({
     where,
-    include: [{ model: Category, required: false }],
+    include: [{ model: Category, where: { storeId }, required: false }],
     distinct: true,
     col: "menuId",
   });
@@ -118,43 +118,40 @@ export const getMenus = async (query = {}) => {
 };
 
 // GET BY ID
-export const getMenuById = async (id) => {
-  const order = await Menu.findByPk(id, {
+export const getMenuById = async (storeId, id) => {
+  const menu = await Menu.findOne({
+    where: { storeId, menuId: id },
     include: [
       {
         model: Category,
+        where: { storeId },
         attributes: ["categoryId", "categoryName"],
-        required: false,
-      },
-      {
-        model: OrderDetail,
-        attributes: [],
         required: false,
       },
     ],
   });
 
-  if (!order) {
-    const error = new Error("Order not found");
+  if (!menu) {
+    const error = new Error("Menu not found");
     error.status = 404;
     throw error;
   }
 
-  return order;
+  return menu;
 };
 
 // CREATE (WITH TRANSACTION)
-export const createMenu = async (data, imageData) => {
+export const createMenu = async (storeId, data, imageData) => {
   const t = await Menu.sequelize.transaction();
 
   try {
     const { menuName, categoryId } = data;
     const imageFile = imageData ? imageData.menuImage : null;
 
-    let menuImageUrl = null;
+    let menuImageUrl = data.menuImageUrl || null;
 
     const exists = await Menu.findOne({
-      where: { menuName },
+      where: { storeId, menuName },
       transaction: t,
       lock: t.LOCK.UPDATE,
     });
@@ -165,7 +162,8 @@ export const createMenu = async (data, imageData) => {
       throw error;
     }
 
-    const category = await Category.findByPk(categoryId, {
+    const category = await Category.findOne({
+      where: { storeId, categoryId },
       transaction: t,
     });
 
@@ -192,12 +190,13 @@ export const createMenu = async (data, imageData) => {
         throw error;
       }
 
-      menuImageUrl = await uploadImageToCloudinary(imageFile, "resto_19");
+      menuImageUrl = await uploadImageToCloudinary(imageFile, `resto_19/${storeId}`);
     }
 
     const menu = await Menu.create(
       {
         ...data,
+        storeId,
         menuImageUrl,
       },
       { transaction: t },
@@ -213,7 +212,7 @@ export const createMenu = async (data, imageData) => {
 };
 
 // UPDATE (WITH TRANSACTION)
-export const updateMenu = async (menuId, data, imageData) => {
+export const updateMenu = async (storeId, menuId, data, imageData) => {
   const t = await Menu.sequelize.transaction();
 
   try {
@@ -221,7 +220,11 @@ export const updateMenu = async (menuId, data, imageData) => {
 
     const { menuName } = data || {};
 
-    const menu = await Menu.findByPk(menuId, { transaction: t });
+    const menu = await Menu.findOne({
+      where: { storeId, menuId },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
 
     if (!menu) {
       const error = new Error(messages.x_not_found.replace("%{name}", "Menu"));
@@ -229,10 +232,20 @@ export const updateMenu = async (menuId, data, imageData) => {
       throw error;
     }
 
+    if (data.categoryId !== undefined && data.categoryId !== menu.categoryId) {
+      const category = await Category.findOne({
+        where: { storeId, categoryId: data.categoryId },
+        transaction: t,
+      });
+      if (!category) {
+        throw Object.assign(new Error(messages.x_invalid.replace("%{name}", "Category")), { status: 400 });
+      }
+    }
+
     // Duplicate check
     if (menuName && menuName.trim() !== menu.menuName) {
       const existingMenu = await Menu.findOne({
-        where: { menuName: menuName.trim() },
+        where: { storeId, menuName: menuName.trim() },
         transaction: t,
       });
 
@@ -254,7 +267,7 @@ export const updateMenu = async (menuId, data, imageData) => {
         throw error;
       }
 
-      newImageUrl = await uploadImageToCloudinary(imageFile, "resto_19");
+      newImageUrl = await uploadImageToCloudinary(imageFile, `resto_19/${storeId}`);
     }
 
     // Build update payload
@@ -267,10 +280,6 @@ export const updateMenu = async (menuId, data, imageData) => {
     }
 
     if (newImageUrl) {
-      if (menu.menuImageUrl) {
-        await deleteImageFromCloudinary(menu.menuImageUrl);
-      }
-
       updatePayload.menuImageUrl = newImageUrl;
     }
 
@@ -287,11 +296,12 @@ export const updateMenu = async (menuId, data, imageData) => {
 };
 
 // DELETE (SAFE + TRANSACTION)
-export const deleteMenu = async (id) => {
+export const deleteMenu = async (storeId, id) => {
   const t = await Menu.sequelize.transaction();
 
   try {
-    const menu = await Menu.findByPk(id, {
+    const menu = await Menu.findOne({
+      where: { storeId, menuId: id },
       transaction: t,
       lock: t.LOCK.UPDATE,
     });
@@ -303,11 +313,11 @@ export const deleteMenu = async (id) => {
     }
 
     const used = await OrderDetail.findOne({
-      where: { menuId: id },
+      where: { storeId, menuId: id },
       transaction: t,
     });
-    if (menu.menuImageUrl) {
-      await deleteImageFromCloudinary(menu.menuImageUrl);
+    if (used) {
+      throw Object.assign(new Error("Menu is used by an order"), { status: 409 });
     }
     await menu.destroy({ transaction: t });
 

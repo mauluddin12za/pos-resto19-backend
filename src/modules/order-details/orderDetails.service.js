@@ -2,10 +2,10 @@ import OrderDetail from "./orderDetails.model.js";
 import Menu from "../menus/menus.model.js";
 import Order from "../orders/orders.model.js";
 import { buildQueryOptions } from "../../utils/queryBuilder.js";
-import messages from "../../utils/messages.js";
+import { findStoreOrder, updateInventory } from "../orders/orderInventory.js";
 
 // GET ALL ORDER DETAILS
-export const getOrderDetails = async (query = {}) => {
+export const getOrderDetails = async (storeId, query = {}) => {
 
    const queryOptions = buildQueryOptions(query, {
       allowedFields: ["quantity", "price", "subtotal", "createdAt"],
@@ -14,10 +14,11 @@ export const getOrderDetails = async (query = {}) => {
 
    const { count, rows } = await OrderDetail.findAndCountAll({
       ...queryOptions,
+      where: { ...queryOptions.where, storeId },
       distinct: true,
       include: [
-         { model: Order },
-         { model: Menu },
+         { model: Order, where: { storeId }, required: false },
+         { model: Menu, where: { storeId }, required: false },
       ],
    });
 
@@ -38,193 +39,82 @@ export const getOrderDetails = async (query = {}) => {
 };
 
 // GET BY ID
-export const getOrderDetailById = async (id) => {
-   const data = await OrderDetail.findByPk(id, {
-      include: [Order, Menu],
+export async function getOrderDetailById(storeId, id) {
+   return findDetail(storeId, id, {
+      include: [
+         { model: Order, where: { storeId }, required: false },
+         { model: Menu, where: { storeId }, required: false },
+      ],
    });
-    if (!data) {
-       const error = new Error("Order detail not found");
-       error.status = 404;
-       throw error;
-    }
-   return data;
-};
+}
 
-// CREATE (TRANSACTION SAFE)
-export const createOrderDetail = async (
-   data
-) => {
-   const { orderId, menuId, price, quantity, subtotal, notes } = data
-   const t = await OrderDetail.sequelize.transaction();
-
-   try {
-      const menu = await Menu.findByPk(menuId, {
-         transaction: t,
-         lock: t.LOCK.UPDATE,
-      });
-
-      if (!menu) {
-         const error = new Error(messages.x_not_found.replace("%{name}", "Menu"));
-         error.status = 404;
-         throw error;
-      }
-
-      if (menu.stock < quantity) {
-         const error = new Error(messages.insufficient_stock);
-         error.status = 400;
-         throw error;
-      }
-
-      const detail = await OrderDetail.create(
-         {
-            orderId,
-            menuId,
-            quantity,
-            price,
-            subtotal,
-            notes,
-         },
-         { transaction: t }
-      );
-
-      menu.stock -= quantity;
-      await menu.save({ transaction: t });
-
-      await t.commit();
-      return detail;
-   } catch (err) {
-      await t.rollback();
-      throw err;
+async function findDetail(storeId, orderDetailId, options = {}) {
+   const detail = await OrderDetail.findOne({ ...options, where: { storeId, orderDetailId } });
+   if (!detail) {
+      throw Object.assign(new Error("Order detail not found"), { status: 404 });
    }
-};
+   return detail;
+}
 
-// UPDATE (FIXED STOCK HANDLING)
-export const updateOrderDetail = async (id, data) => {
-   const t = await OrderDetail.sequelize.transaction();
+async function refreshOrderTotal(order, transaction) {
+   const details = await OrderDetail.findAll({
+      where: { storeId: order.storeId, orderId: order.orderId },
+      attributes: ["subtotal"],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+   });
+   await order.update({
+      total: details.reduce((total, detail) => total + detail.subtotal, 0),
+   }, { transaction });
+}
 
-   try {
-      const detail = await OrderDetail.findByPk(id, {
-         transaction: t,
-         lock: t.LOCK.UPDATE,
-      });
-
-      if (!detail) {
-         const error = new Error(messages.x_not_found.replace("%{name}", "Order Detail"));
-         error.status = 404;
-         throw error;
-      }
-
-      const menu = await Menu.findByPk(detail.menuId, {
-         transaction: t,
-         lock: t.LOCK.UPDATE,
-      });
-
-      const oldQty = detail.quantity;
-      const newQty = data.quantity ?? oldQty;
-
-      const diff = newQty - oldQty;
-
-      // adjust stock
-      if (menu) {
-         if (diff > 0 && menu.stock < diff) {
-            const error = new Error(messages.insufficient_stock);
-            error.status = 400;
-            throw error;
-         }
-
-         menu.stock -= diff;
-         await menu.save({ transaction: t });
-      }
-
-      detail.quantity = newQty;
-      detail.price = data.price ?? detail.price;
-      detail.subtotal = data.subtotal ?? detail.subtotal;
-      detail.notes = data.notes ?? detail.notes;
-
-      await detail.save({ transaction: t });
-
-      await t.commit();
-
+export const createOrderDetail = (storeId, { orderId, ...data }) =>
+   OrderDetail.sequelize.transaction(async (transaction) => {
+      const order = await findStoreOrder(storeId, orderId, { transaction, lock: transaction.LOCK.UPDATE });
+      const [item] = await updateInventory(storeId, [data], [], transaction);
+      const detail = await OrderDetail.create({ ...item, orderId }, { transaction });
+      await refreshOrderTotal(order, transaction);
       return detail;
-   } catch (err) {
-      await t.rollback();
-      throw err;
-   }
-};
+   });
 
-// DELETE (TRANSACTION SAFE)
-export const deleteOrderDetail = async (id) => {
-   const t = await OrderDetail.sequelize.transaction();
-
-   try {
-      const detail = await OrderDetail.findByPk(id, {
-         transaction: t,
-         lock: t.LOCK.UPDATE,
-      });
-
-      if (!detail) {
-         const error = new Error(messages.x_not_found.replace("%{name}", "Order Detail"));
-         error.status = 404;
-         throw error;
-      }
-
-      const menu = await Menu.findByPk(detail.menuId, {
-         transaction: t,
-      });
-
-      if (menu) {
-         menu.stock += detail.quantity;
-         await menu.save({ transaction: t });
-      }
-
-      await detail.destroy({ transaction: t });
-
-      await t.commit();
-
+export const updateOrderDetail = (storeId, id, data) =>
+   OrderDetail.sequelize.transaction(async (transaction) => {
+      const { orderId } = await findDetail(storeId, id, { transaction });
+      const order = await findStoreOrder(storeId, orderId, { transaction, lock: transaction.LOCK.UPDATE });
+      const detail = await findDetail(storeId, id, { transaction, lock: transaction.LOCK.UPDATE });
+      const [item] = await updateInventory(storeId, [{
+         menuId: data.menuId ?? detail.menuId,
+         orderDetailId: detail.orderDetailId,
+         quantity: data.quantity ?? detail.quantity,
+         price: data.price,
+         notes: data.notes === undefined ? detail.notes : data.notes,
+      }], [detail], transaction);
+      await detail.update(item, { transaction });
+      await refreshOrderTotal(order, transaction);
       return detail;
-   } catch (err) {
-      await t.rollback();
-      throw err;
-   }
-};
+   });
 
-// DELETE BY ORDER ID (OPTIMIZED + SAFE)
-export const deleteOrderDetailsByOrderId = async (orderId) => {
-   const t = await OrderDetail.sequelize.transaction();
+export const deleteOrderDetail = (storeId, id) =>
+   OrderDetail.sequelize.transaction(async (transaction) => {
+      const { orderId } = await findDetail(storeId, id, { transaction });
+      const order = await findStoreOrder(storeId, orderId, { transaction, lock: transaction.LOCK.UPDATE });
+      const detail = await findDetail(storeId, id, { transaction, lock: transaction.LOCK.UPDATE });
+      await updateInventory(storeId, [], [detail], transaction);
+      await detail.destroy({ transaction });
+      await refreshOrderTotal(order, transaction);
+      return detail;
+   });
 
-   try {
-      const details = await OrderDetail.findAll({
-         where: { orderId },
-         transaction: t,
-      });
-
+export const deleteOrderDetailsByOrderId = (storeId, orderId) =>
+   OrderDetail.sequelize.transaction(async (transaction) => {
+      const order = await findStoreOrder(storeId, orderId, { transaction, lock: transaction.LOCK.UPDATE });
+      const where = { storeId, orderId };
+      const details = await OrderDetail.findAll({ where, transaction });
       if (!details.length) {
-         const error = new Error(messages.x_not_found.replace("%{name}", "Order Details"));
-         error.status = 404;
-         throw error;
+         throw Object.assign(new Error("Order details not found"), { status: 404 });
       }
-
-      // batch update menus instead of N queries (optimization)
-      for (const item of details) {
-         const menu = await Menu.findByPk(item.menuId, {
-            transaction: t,
-         });
-
-         if (menu) {
-            menu.stock += item.quantity;
-            await menu.save({ transaction: t });
-         }
-      }
-
-      await OrderDetail.destroy({
-         where: { orderId },
-         transaction: t,
-      });
-
-      await t.commit();
+      await updateInventory(storeId, [], details, transaction);
+      await OrderDetail.destroy({ where, transaction });
+      await order.update({ total: 0 }, { transaction });
       return true;
-   } catch (err) {
-      await t.rollback();
-      throw err;
-   }
-};
+   });

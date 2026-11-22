@@ -2,6 +2,7 @@ import Users from "../users/users.model.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import messages from "../../utils/messages.js";
+import { createUser } from "../users/users.service.js";
 
 const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET;
 const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;
@@ -13,33 +14,7 @@ const generateAccessToken = (payload) =>
 const generateRefreshToken = (payload) =>
   jwt.sign(payload, JWT_REFRESH_SECRET, { expiresIn: "30d" });
 
-// --- REGISTER ---
-export const register = async (payload) => {
-  const { name, username, password, role } = payload;
-
-  const exists = await Users.findOne({ where: { username } });
-  if (exists) {
-    const error = new Error(messages.username_exists);
-    error.status = 409;
-    throw error;
-  }
-
-  const hashed = await bcrypt.hash(password, 12);
-
-  const user = await Users.create({
-    name: name.trim(),
-    username: username.trim(),
-    password: hashed,
-    role,
-  });
-
-  return {
-    userId: user.userId,
-    name: user.name,
-    username: user.username,
-    role: user.role,
-  };
-};
+export const register = createUser;
 
 // --- LOGIN ---
 export const login = async ({ username, password }) => {

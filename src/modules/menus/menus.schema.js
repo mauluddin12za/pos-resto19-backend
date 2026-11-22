@@ -15,7 +15,7 @@ export const updateMenuSchema = Joi.object({
   menuDescription: Joi.string().allow("", null),
   categoryId: Joi.number().integer(),
   price: Joi.number().min(0),
-  isCustomPrice: Joi.boolean().default(false),
+  isCustomPrice: Joi.boolean(),
   stock: Joi.number().integer().min(0),
   menuImageUrl: Joi.string().uri().allow("", null),
 });

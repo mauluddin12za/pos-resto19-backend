@@ -4,7 +4,9 @@ info:
   title: POS Restaurant
   version: 1.0.0
   description: |
-    Production-ready API for Users, Auth, Orders, Menus, Categories, and Order Details.
+    Category, menu, expense, order, order-detail, and payment-log requests use
+    the X-Store-Id header. Omitting it selects store-1. The signed-in user
+    must have access to the selected store.
 
 servers:
   - url: http://localhost:3000/api/v1
@@ -19,7 +21,27 @@ components:
       scheme: bearer
       bearerFormat: JWT
 
+  parameters:
+    StoreId:
+      name: X-Store-Id
+      in: header
+      schema:
+        type: string
+        default: store-1
+      description: Store selected for this request
+
   schemas:
+
+    Store:
+      type: object
+      required: [storeId, name]
+      properties:
+        storeId:
+          type: string
+          example: store-2
+        name:
+          type: string
+          example: Store 2
 
     User:
       type: object
@@ -32,6 +54,10 @@ components:
           type: string
         role:
           type: string
+        storeIds:
+          type: array
+          items:
+            type: string
 
     AuthLogin:
       type: object
@@ -54,6 +80,11 @@ components:
           type: string
         role:
           type: string
+        storeIds:
+          type: array
+          items:
+            type: string
+          example: [store-1, store-2]
 
     Menu:
       type: object
@@ -128,8 +159,7 @@ paths:
   /auth/register:
     post:
       tags: [Auth]
-      security: []
-      summary: Register user
+      summary: Register user as a superadmin
       requestBody:
         required: true
         content:
@@ -186,6 +216,106 @@ paths:
   # USERS
   # =========================
 
+  /stores:
+    get:
+      tags: [Stores]
+      summary: List stores available to the signed-in user
+      responses:
+        "200":
+          description: Available stores
+    post:
+      tags: [Stores]
+      summary: Create a store as a superadmin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 2
+                  maxLength: 100
+                  example: Store 2
+                storeId:
+                  type: string
+                  maxLength: 64
+                  pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+                  description: Optional legacy ID. The server generates a unique ID when omitted.
+      responses:
+        "201":
+          description: Store created with its assigned ID
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Store'
+        "403":
+          description: Superadmin role required
+        "409":
+          description: The supplied store ID already exists
+        "503":
+          description: Store ID generation could not be completed
+
+  /stores/{storeId}:
+    patch:
+      tags: [Stores]
+      summary: Rename a store as a superadmin
+      parameters:
+        - name: storeId
+          in: path
+          required: true
+          schema:
+            type: string
+          example: store-1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 2
+                  maxLength: 100
+                  example: Downtown
+      responses:
+        "200":
+          description: Store renamed
+        "400":
+          description: Invalid name
+        "403":
+          description: Superadmin role required
+        "404":
+          description: Store ID not found
+    delete:
+      tags: [Stores]
+      summary: Delete an empty, unassigned store as a superadmin
+      parameters:
+        - name: storeId
+          in: path
+          required: true
+          schema:
+            type: string
+          example: store-2
+      responses:
+        "204":
+          description: Store deleted
+        "401":
+          description: Sign-in required
+        "403":
+          description: Superadmin role required
+        "404":
+          description: Store ID not found
+        "409":
+          description: Default store or store with linked records or staff
+
   /users:
     get:
       tags: [Users]
@@ -205,7 +335,7 @@ paths:
 
     post:
       tags: [Users]
-      summary: Create user (Admin only recommended)
+      summary: Create user and assign stores as a superadmin
       requestBody:
         required: true
         content:
@@ -230,15 +360,26 @@ paths:
         "200":
           description: Success
 
-    put:
+    patch:
       tags: [Users]
-      summary: Update user
+      summary: Update a user and their store assignments as a superadmin
       parameters:
         - in: path
           name: id
           required: true
           schema:
             type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                storeIds:
+                  type: array
+                  items:
+                    type: string
+                  description: Replacement list of store assignments. Omit to retain existing assignments.
       responses:
         "200":
           description: Updated
@@ -255,6 +396,8 @@ paths:
   # =========================
 
   /menus:
+    parameters:
+      - $ref: '#/components/parameters/StoreId'
     get:
       tags: [Menus]
       summary: Get menus
@@ -289,6 +432,8 @@ paths:
   # =========================
 
   /orders:
+    parameters:
+      - $ref: '#/components/parameters/StoreId'
     get:
       tags: [Orders]
       summary: Get orders
@@ -310,7 +455,7 @@ paths:
                   type: integer
                 paymentMethod:
                   type: string
-                orderDetails:
+                items:
                   type: array
                   items:
                     type: object
@@ -328,6 +473,8 @@ paths:
   # =========================
 
   /categories:
+    parameters:
+      - $ref: '#/components/parameters/StoreId'
     get:
       tags: [Categories]
       summary: Get categories
@@ -353,6 +500,8 @@ paths:
   # =========================
 
   /order-details:
+    parameters:
+      - $ref: '#/components/parameters/StoreId'
     get:
       tags: [OrderDetails]
       summary: Get order details

@@ -7,7 +7,7 @@ import dotenv from "dotenv";
 dotenv.config();
 
 // GET CATEGORIES
-export const getCategories = async (query = {}) => {
+export const getCategories = async (storeId, query = {}) => {
   // --- SEARCH ---
   const keyword = query.searchQuery?.trim().slice(0, 50);
   delete query.searchQuery;
@@ -35,6 +35,7 @@ export const getCategories = async (query = {}) => {
   const where = {
     ...queryOptions.where,
     ...searchCondition,
+    storeId,
   };
 
   const { count, rows } = await Category.findAndCountAll({
@@ -59,8 +60,8 @@ export const getCategories = async (query = {}) => {
 };
 
 // GET BY ID
-export const getCategoryById = async (id) => {
-  const category = await Category.findByPk(id);
+export const getCategoryById = async (storeId, id) => {
+  const category = await Category.findOne({ where: { storeId, categoryId: id } });
 
   if (!category) {
     const error = new Error(
@@ -74,7 +75,7 @@ export const getCategoryById = async (id) => {
 };
 
 // CREATE (BULK + TRANSACTION)
-export const createCategory = async (payload) => {
+export const createCategory = async (storeId, payload) => {
   const t = await Category.sequelize.transaction();
 
   try {
@@ -85,6 +86,7 @@ export const createCategory = async (payload) => {
     // --- CHECK DUPLICATES IN DB ---
     const existing = await Category.findAll({
       where: {
+        storeId,
         categoryName: { [Op.in]: names },
       },
       transaction: t,
@@ -100,7 +102,7 @@ export const createCategory = async (payload) => {
 
     // --- CREATE BULK ---
     const created = await Category.bulkCreate(
-      names.map((name) => ({ categoryName: name })),
+      names.map((name) => ({ storeId, categoryName: name })),
       { transaction: t },
     );
 
@@ -114,11 +116,12 @@ export const createCategory = async (payload) => {
 };
 
 // UPDATE
-export const updateCategory = async (id, { categoryName }) => {
+export const updateCategory = async (storeId, id, { categoryName }) => {
   const t = await Category.sequelize.transaction();
 
   try {
-    const category = await Category.findByPk(id, {
+    const category = await Category.findOne({
+      where: { storeId, categoryId: id },
       transaction: t,
       lock: t.LOCK.UPDATE,
     });
@@ -136,6 +139,7 @@ export const updateCategory = async (id, { categoryName }) => {
 
       const exists = await Category.findOne({
         where: {
+          storeId,
           categoryName: trimmed,
           categoryId: { [Op.ne]: id },
         },
@@ -165,11 +169,12 @@ export const updateCategory = async (id, { categoryName }) => {
 };
 
 // DELETE (SAFE)
-export const deleteCategory = async (id) => {
+export const deleteCategory = async (storeId, id) => {
   const t = await Category.sequelize.transaction();
 
   try {
-    const category = await Category.findByPk(id, {
+    const category = await Category.findOne({
+      where: { storeId, categoryId: id },
       transaction: t,
       lock: t.LOCK.UPDATE,
     });
@@ -178,6 +183,10 @@ export const deleteCategory = async (id) => {
       const error = new Error(messages.x_not_found.replace("%{name}", "Menu"));
       error.status = 404;
       throw error;
+    }
+    const used = await Menu.findOne({ where: { storeId, categoryId: id }, transaction: t });
+    if (used) {
+      throw Object.assign(new Error("Category is used by a menu item"), { status: 409 });
     }
     await category.destroy({ transaction: t });
     await t.commit();

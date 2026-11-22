@@ -7,6 +7,7 @@ import {
 } from "./auth.controller.js";
 
 import { verifyToken } from "../../common/middlewares/verifyToken.js";
+import { authorizeRoles } from "../../common/middlewares/authorizeRole.js";
 import { validate } from "../../common/middlewares/validation.js"
 import { loginSchema, registerSchema } from "./auth.schema.js";
 
@@ -17,7 +18,7 @@ router.post("/login", validate(loginSchema), loginUser);
 router.post("/token", refreshToken);
 
 // Protected
-router.post("/register", verifyToken, validate(registerSchema), registerUser);
+router.post("/register", verifyToken, authorizeRoles("superadmin"), validate(registerSchema), registerUser);
 router.delete("/logout", verifyToken, logoutUser);
 
 export default router;

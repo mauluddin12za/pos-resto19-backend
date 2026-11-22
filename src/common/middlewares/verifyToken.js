@@ -1,7 +1,6 @@
 import jwt from "jsonwebtoken";
 import messages from "../../utils/messages.js";
-
-const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET;
+import User from "../../modules/users/users.model.js";
 
 // Extract token from cookie or header
 const extractToken = (req) => {
@@ -14,7 +13,7 @@ const extractToken = (req) => {
    return cookieToken || headerToken;
 };
 
-export const verifyToken = (req, res, next) => {
+export const verifyToken = async (req, res, next) => {
    const token = extractToken(req);
 
    if (!token) {
@@ -24,19 +23,14 @@ export const verifyToken = (req, res, next) => {
       });
    }
 
+   let decoded;
    try {
-      const decoded = jwt.verify(token, JWT_ACCESS_SECRET);
-
-      req.user = {
-         userId: decoded.userId,
-         role: decoded.role,
-      };
-
-      next();
-   } catch (err) {
-      return next({
-         status: 403,
-         message: "Invalid or expired token",
-      });
+      decoded = jwt.verify(token, process.env.JWT_ACCESS_SECRET);
+   } catch {
+      return next({ status: 401, message: "Invalid or expired token" });
    }
+   const user = await User.findByPk(decoded.userId, { attributes: ["userId", "role"] });
+   if (!user) return next({ status: 401, message: messages.unauthorized });
+   req.user = user.get({ plain: true });
+   next();
 };
