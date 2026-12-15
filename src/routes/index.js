@@ -11,12 +11,14 @@ import orderDetailssRoutes from "../modules/order-details/orderDetails.routes.js
 import expensesRoutes from "../modules/expenses/expenses.routes.js";
 import storesRoutes from "../modules/stores/stores.routes.js";
 import paymentLogsRoutes from "../modules/payment-logs/paymentLogs.routes.js";
+import stockRoutes from "../modules/stock/stock.routes.js";
 
 router.use("/auth", authRoutes);
 router.use("/stores", storesRoutes);
 router.use("/users", usersRoutes);
 router.use("/categories", categoriesRoutes);
 router.use("/menus", menusRoutes);
+router.use("/stock", stockRoutes);
 router.use("/expenses", expensesRoutes);
 router.use("/orders", ordersRoutes);
 router.use("/order-details", orderDetailssRoutes);

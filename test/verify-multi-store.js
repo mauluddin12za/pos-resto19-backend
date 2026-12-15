@@ -80,6 +80,12 @@ try {
   assert.equal(memberships, snapshots.get("users").length);
   console.log(`Migration preserved every original row, including ${snapshots.get("orders").length} orders and ${snapshots.get("orderdetails").length} order lines.`);
 
+  const { migrateStock } = await import("../scripts/migrate-stock.js");
+  assert.equal(await migrateStock(connection), true);
+  assert.equal(await migrateStock(connection), false);
+  const [migratedMenus] = await connection.query("SELECT * FROM menus ORDER BY menuId");
+  assert.deepEqual(migratedMenus, snapshots.get("menus").map((menu) => ({ ...menu, storeId: "store-1" })));
+
   ({ default: db } = await import("../src/config/database.js"));
   assert.equal(db.config.database, copy);
   db.options.logging = false;
@@ -110,6 +116,7 @@ try {
   assert.equal((await api("/orders")).pagination.totalItems, snapshots.get("orders").length);
   assert.equal((await api("/menus")).pagination.totalItems, snapshots.get("menus").length);
   assert.equal((await api("/expenses")).pagination.totalItems, snapshots.get("expenses").length);
+  assert.equal((await api("/stock/movements")).pagination.totalItems, 0);
 
   await api("/stores", { method: "POST", body: { storeId: "store-2", name: "Store 2" }, status: 201 });
   assert.deepEqual((await api("/stores")).data.map(({ storeId }) => storeId), ["store-1", "store-2"]);
@@ -129,6 +136,8 @@ try {
   const staffToken = login.headers.getSetCookie().find((cookie) => cookie.startsWith("accessToken=")).split(";")[0].slice("accessToken=".length);
   assert.deepEqual((await api("/stores", { token: staffToken })).data.map(({ storeId }) => storeId), ["store-1"]);
   await api("/menus", { store: "store-2", token: staffToken, status: 403 });
+  await api("/stock/items", { store: "store-2", token: staffToken, status: 403 });
+  await api("/stock/movements", { token: "", status: 401 });
   await api("/stores", { method: "POST", token: staffToken, body: { name: "Unauthorized Store" }, status: 403 });
   await api("/stores/store-1", { method: "PATCH", token: staffToken, body: { name: "Unauthorized rename" }, status: 403 });
   await api("/stores/store-2", { method: "DELETE", token: "", status: 401 });
@@ -179,6 +188,11 @@ try {
   }
   const first = await createOffer("store-1", 11000, 17);
   const second = await createOffer("store-2", 18000, 9);
+  assert.deepEqual((await api("/stock/items", { store: "store-2" })).data, []);
+  const supply = { name: menuName, sku: "SUP-TEST", unit: "rol", openingQuantity: 8, reorderLevel: 4 };
+  const stocked = await api("/stock/items", { method: "POST", store: "store-2", body: supply, status: 201 });
+  await api("/stock/items", { method: "POST", store: "store-2", body: supply, status: 409 });
+  await api("/stock/items", { method: "POST", body: supply, status: 201 });
   await api("/stores", { method: "POST", body: { storeId: "stocked-store", name: "Stocked Store" }, status: 201 });
   await createOffer("stocked-store", 13000, 2);
   await api("/stores/stocked-store", { method: "DELETE", status: 409 });
@@ -232,6 +246,46 @@ try {
   await api(`/orders/${order.orderId}`, { store: "store-2", method: "DELETE" });
   assert.equal((await api(`/menus/${second.menuId}`, { store: "store-2" })).data.stock, 9);
   await api(`/payment-logs/entries/${log.paymentLogId}`, { store: "store-2", status: 404 });
+
+  const stockHistory = (await api("/stock/movements", { store: "store-2" })).data;
+  assert.deepEqual(stockHistory.map(({ source, balance }) => [source, balance]), [["opening", 8]]);
+  assert.equal((await api("/stock/items", { store: "store-2" })).data[0].stock, 8);
+  await api("/stock/movements", {
+    method: "POST", store: "store-2", body: { itemType: "menu", itemId: second.menuId, kind: "in", amount: 4 }, status: 400,
+  });
+
+  const itemIssue = { itemId: stocked.data.itemId, kind: "out", amount: 5 };
+  const responses = await Promise.all([1, 2].map(() => fetch(
+    `http://127.0.0.1:${server.address().port}/api/v1/stock/movements`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${staffToken}`, "Content-Type": "application/json", "X-Store-Id": "store-2" },
+      body: JSON.stringify(itemIssue),
+    },
+  )));
+  assert.deepEqual(responses.map(({ status }) => status).sort(), [201, 409]);
+  assert.equal((await api(`/stock/items?status=low&search=${encodeURIComponent(menuName)}`, { store: "store-2" })).data[0].stock, 3);
+  assert.equal((await api("/stock/items")).data[0].stock, 8);
+  assert.equal((await api(`/menus/${second.menuId}`, { store: "store-2" })).data.stock, 9);
+  assert.deepEqual((await api("/stock/summary", { store: "store-2" })).data, { active: 1, low: 1, out: 0 });
+  const supplyPath = `/stock/items/${stocked.data.itemId}`;
+  await api(supplyPath, { store: "store-2", method: "PATCH", body: { archived: true }, status: 409 });
+  await api("/stock/movements", { method: "POST", store: "store-2", body: { ...itemIssue, amount: 3 }, status: 201 });
+  await api(supplyPath, { store: "store-2", method: "PATCH", body: { archived: true } });
+  assert.equal((await api("/stock/items?status=archived", { store: "store-2" })).data[0].itemId, stocked.data.itemId);
+  await api("/stock/movements", { method: "POST", store: "store-2", body: { ...itemIssue, kind: "in" }, status: 409 });
+  await api(supplyPath, { store: "store-2", method: "PATCH", body: { archived: false } });
+  const historyOut = await api("/stock/movements?kind=out", { store: "store-2" });
+  assert.equal(historyOut.pagination.totalItems, 2);
+  assert.equal(historyOut.data.find(({ quantityChange }) => Number(quantityChange) === -5).actor.userId, staff.userId);
+  for (const name of ["Catatan stok A", "Catatan stok B"]) {
+    const { data } = await api("/stock/items", { method: "POST", store: "store-2", body: { name, unit: "buah" }, status: 201 });
+    assert.equal(data.sku, null);
+  }
+  const { data: cleared } = await api(supplyPath, { method: "PATCH", store: "store-2", body: { sku: "" } });
+  assert.equal(cleared.sku, null);
+  console.log("Verified independent stock records, optional codes, store isolation, and concurrent stock issues.");
+
   await api(`/users/${staff.userId}`, { method: "PATCH", body: { storeIds: ["store-2"] } });
   assert.equal(await migrateMultiStore(connection), false);
   await api("/menus", { token: staffToken, status: 403 });

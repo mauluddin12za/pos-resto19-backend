@@ -10,6 +10,14 @@ The backend provides APIs that support the frontend application and manages data
 2. During a maintenance window, stop the backend to pause writes. With the backend configured for the live database, run `npm run migrate:multi-store` before starting the updated backend or triggering the automatic deployment from `main`. The migration preserves IDs and prices recorded on past orders, adds every existing staff account to `store-1`, and assigns existing categories, menus, orders, order details, payment logs, and expenses to that store. The migration can be run again if interrupted.
 3. Deploy the updated frontend. A superadmin can create, rename, and remove eligible stores from **Toko**. Assign staff to stores in the **Pengguna** form. The **Toko aktif** selector displays the names of stores the signed-in user can access. Superadmins can access every store. A new store starts with an empty menu and order list.
 
+## Manajemen Stok
+
+Run `npm run migrate:stock` after the multi-store migration and before starting the updated backend. The deploy workflow applies this migration before reloading PM2. The migration keeps previously saved standalone stock records and makes the stock code optional.
+
+The **Stok** page uses the staff member's active store and has its own stock records. Enter a stock name, unit, and opening balance directly on that page. Stock codes, categories, and locations are free-text fields for organizing these records. **Riwayat mutasi** shows the opening balance and manual changes entered in the stock module.
+
+Stock API requests use the existing authentication and `X-Store-Id` header. Read balances and thresholds at `GET /api/v1/stock/items` and `GET /api/v1/stock/summary`. Use `POST /api/v1/stock/items` and `PATCH /api/v1/stock/items/:id` to manage entries, and `GET` or `POST /api/v1/stock/movements` for movement history and adjustments.
+
 ## Store API
 
 | Request | Behavior |
@@ -54,7 +62,6 @@ This backend is built to support restaurant operations by handling data processi
 - Authentication and role-based access (admin/cashier)
 - Real-time order updates using WebSocket
 - Payment gateway integration
-- Inventory management system
 - API security improvements (JWT, rate limiting)
 
 ---
